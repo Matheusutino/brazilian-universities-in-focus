@@ -12,6 +12,13 @@ from .site_rules import enrich_article_from_url
 
 
 
+SIGNATURE = re.compile(r"^(?:texto|reportagem)\s*:\s*(.{3,200})$", re.IGNORECASE | re.DOTALL)
+CREDIT_END = re.compile(
+    r"\s+(?:fotos?|imagens?|arte|edi[cç][aã]o|v[ií]deos?|ilustra[cç][aã]o|infogr[aá]fico)\s*:",
+    re.IGNORECASE,
+)
+
+
 class StructuredExtractor:
     def __init__(
         self,
@@ -92,6 +99,22 @@ class StructuredExtractor:
                     images.add(normalized)
         return links, images
 
+    def _signature_author(self, soup: BeautifulSoup) -> str | None:
+        """Author from a closing "Texto:"/"Reportagem:" credit line in the body."""
+        scopes = soup.select(self.site.content_selector) if self.site and self.site.content_selector else []
+        paragraphs = [node for scope in (scopes or [soup]) for node in scope.find_all(["p", "div"], recursive=True)]
+        for node in reversed(paragraphs[-40:]):
+            if node.find(["p", "div"]):
+                continue
+            match = SIGNATURE.match(node.get_text(" ", strip=True))
+            if not match:
+                continue
+            credit = CREDIT_END.split(match.group(1), maxsplit=1)[0]
+            name = re.split(r"\s+[–—-]\s+", credit, maxsplit=1)[0]
+            if value := self._optional_string(name.strip(" .;,")):
+                return value
+        return None
+
     def _enrich_from_site_html(self, article: dict[str, object], html: str) -> None:
         if self.site is None:
             return
@@ -112,16 +135,18 @@ class StructuredExtractor:
                 )
 
         if self.site.author_selector:
-            author = soup.select_one(self.site.author_selector)
-            if author is not None:
-                value = author.get_text(" ", strip=True)
+            # Several selectors may describe different layouts of one portal;
+            # the first element with a non-empty byline wins.
+            for node in soup.select(self.site.author_selector):
                 value = re.sub(
-                    r"^(?:escrito\s+por|por|texto)\s*:?\s*",
+                    r"^(?:escrito\s+por|por|texto|fonte)\s*:?\s*",
                     "",
-                    value,
+                    node.get_text(" ", strip=True),
                     flags=re.IGNORECASE,
                 )
-                article["author"] = self._optional_string(value)
+                if value := self._optional_string(value):
+                    article["author"] = value
+                    break
 
         # Some Joomla templates leave the byline as plain text instead of
         # placing it in a dedicated element (for example, "Escrito por Nome").
@@ -134,6 +159,11 @@ class StructuredExtractor:
                     article["author"] = self._optional_string(match.group(1))
                     if article["author"]:
                         break
+
+        # Press offices often sign at the end of the body:
+        # "Texto: Nome – Assessoria de Comunicação  Fotos: Divulgação".
+        if not article.get("author"):
+            article["author"] = self._signature_author(soup)
 
         if self.site.date_selector:
             date = soup.select_one(self.site.date_selector)

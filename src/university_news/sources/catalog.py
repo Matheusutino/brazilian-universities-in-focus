@@ -236,8 +236,9 @@ UFPR = SiteConfig(
     page_step=1,
     content_selector=".single__post__text",
     title_selector=".single__post__title h1",
+    # Current layout, then the pre-2020 layout ("Fonte: Nome").
     author_selector=(
-        ".single__post__conteudo__info__icons:has(i.fa-user)"
+        ".single__post__conteudo__info__icons:has(i.fa-user), div.autor"
     ),
     date_selector=(
         ".single__post__conteudo__info__icons:has(i.fa-calendar-week)"

@@ -5,6 +5,7 @@ from university_news.sources.catalog import (
     UFAM,
     UFMS,
     UFPA,
+    UFPR,
     UFRGS,
     UFC,
     UFT,
@@ -447,3 +448,55 @@ def test_ufpa_metadata_is_enriched_from_stable_html(tmp_path, monkeypatch) -> No
     assert article["images"] == [
         "https://ufpa.br/wp-content/uploads/2026/07/destaque.png"
     ]
+
+
+def _fake_trafilatura(monkeypatch) -> None:
+    def fake(*args, **kwargs):
+        if kwargs["output_format"] == "json":
+            return json.dumps({"title": None, "author": None, "date": None, "text": "x" * 300})
+        return "<doc><main><p>Corpo</p></main></doc>"
+
+    monkeypatch.setattr("university_news.pipeline.extraction.extract", fake)
+
+
+def test_ufpa_author_is_read_from_closing_signature(monkeypatch) -> None:
+    _fake_trafilatura(monkeypatch)
+    html = """<div class="elementor-location-single">
+      <div class="elementor-element-a06f44d"><h1 class="elementor-heading-title">Título UFPA</h1></div>
+      <div class="elementor-element-664a8e87">
+        <p>Texto: corpo que menciona Texto: no meio não é assinatura.</p>
+        <p>Corpo da notícia.</p>
+        <p>Texto: Giovane Silva – Assessoria de Comunicação do Campus Castanhal Fotos: Divulgação</p>
+      </div>
+      <div class="elementor-element-3627d6a"></div>
+    </div>"""
+
+    article = StructuredExtractor(site=UFPA).extract_html(html, "https://ufpa.br/materia/")
+
+    assert article["author"] == "Giovane Silva"
+
+
+def test_institutional_signature_keeps_the_office_name(monkeypatch) -> None:
+    _fake_trafilatura(monkeypatch)
+    html = """<div class="elementor-location-single"><div class="elementor-element-664a8e87">
+      <p>Corpo.</p><p>Texto: Assessoria de Comunicação Institucional da UFPA Imagens: Acervo Proplan</p>
+    </div></div>"""
+
+    article = StructuredExtractor(site=UFPA).extract_html(html, "https://ufpa.br/materia/")
+
+    assert article["author"] == "Assessoria de Comunicação Institucional da UFPA"
+
+
+def test_ufpr_author_falls_back_to_the_legacy_layout(monkeypatch) -> None:
+    _fake_trafilatura(monkeypatch)
+    legacy = """<div class="single__post__conteudo__info__icons"><i class="fa fa-user"></i> Por</div>
+      <div class="autor">Fonte: Marina Pilato, sob orientação de Fernando César Oliveira</div>
+      <div class="single__post__text"><p>Corpo da notícia.</p></div>"""
+    current = """<div class="single__post__conteudo__info__icons"><i class="fa fa-user"></i> Por Kaleb Ferreira</div>
+      <div class="single__post__text"><p>Corpo.</p></div>"""
+
+    old = StructuredExtractor(site=UFPR).extract_html(legacy, "https://ufpr.br/a/")
+    new = StructuredExtractor(site=UFPR).extract_html(current, "https://ufpr.br/b/")
+
+    assert old["author"] == "Marina Pilato, sob orientação de Fernando César Oliveira"
+    assert new["author"] == "Kaleb Ferreira"
