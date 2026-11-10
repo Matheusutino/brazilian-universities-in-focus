@@ -248,11 +248,10 @@ uv run university-news-worker --stages enrich --exit-when-empty
 uv run university-news-db status
 uv run university-news-db export-enrichments     # review the sample
 
-# 3. Queue everything that is still missing and run both providers
+# 3. Queue everything that is still missing and run the configured providers
 uv run university-news-db enqueue-backfill --stage enrich
 ./scripts/install_user_services.sh        # one enrichment worker per provider
-# or, in two terminals:
-#   uv run university-news-worker --stages enrich --provider nvidia_nim
+# or, with the default provider in a terminal:
 #   uv run university-news-worker --stages enrich --provider openwebui
 
 # 4. Follow, fix, resume

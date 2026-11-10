@@ -11,6 +11,7 @@
 | [database.md](database.md) | PostgreSQL setup, schema and migrations, job lifecycle, recovery, transparency, commands, runbook |
 | [operations.md](operations.md) | daily cycle, workers, systemd services |
 | [site.md](site.md) | public website: static pages, live PostgreSQL API, BM25, LanceDB, deployment |
+| [rights-and-attribution.md](rights-and-attribution.md) | code license, news attribution, dataset reuse, and third-party assets |
 
 Contributor conventions (style, tests, commits) are in
 [`AGENTS.md`](../AGENTS.md).

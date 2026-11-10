@@ -33,8 +33,8 @@ Yet this material is hard to study at scale:
 
 This repository addresses that gap. It began with the news portals of four of
 Brazil's top-ranked universities (USP, UNICAMP, UFRJ, and UNESP) and now covers
-20 configured university portals across all five regions of the country, with more than 128,000
-articles.
+20 configured university portals across all five regions of the country.
+Corpus size changes as collection and validation continue.
 
 ## What the corpus enables
 
@@ -124,3 +124,8 @@ uv run pytest
 Collected articles belong to their original university portals. The project
 organizes metadata and links readers to the official publication. Generated
 data, local models, and secrets are not committed.
+
+Original project code is available under the [MIT License](LICENSE). This does
+not license collected news, third-party images, logos, or other external works.
+For source attribution, dataset reuse, and rights information, see
+[Rights and attribution](doc/rights-and-attribution.md).

@@ -62,6 +62,16 @@ site and stops after `stop_after_empty_pages` pages with no new URLs. `export`
 is an optional research export. Website endpoints read PostgreSQL directly;
 only static pages and aggregate charts wait for the next build.
 
+The systemd timer starts discovery daily at 00:10 in the machine's local time.
+With `Persistent=true`, a missed run is started after the user manager returns;
+the continuously running workers then process the queued articles. Inspect the
+next run and recent results with:
+
+```bash
+systemctl --user list-timers university-news-daily.timer
+journalctl --user -u university-news-daily.service -n 100 --no-pager
+```
+
 ## Queue semantics
 
 - Jobs are unique per article and stage (`fetch`, `extract`, `preprocess`,
@@ -125,6 +135,7 @@ is used.
 
 ```bash
 systemctl --user status 'university-news-enrichment-worker@*'
-journalctl --user -u university-news-enrichment-worker@nvidia_nim -f
+journalctl --user -u university-news-enrichment-worker@openwebui -f
+systemctl --user status university-news-embedding-worker
 systemctl --user stop university-news-enrichment-worker@openwebui   # graceful: run becomes "interrupted"
 ```

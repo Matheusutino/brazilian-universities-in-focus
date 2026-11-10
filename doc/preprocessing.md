@@ -2,10 +2,6 @@
 
 ## Preprocessing
 
-```bash
-uv run university-news-preprocess --data-root data --workers 8
-```
-
 Each extracted article is validated before it reaches the corpus. Articles are
 rejected when they have:
 
@@ -17,7 +13,17 @@ rejected when they have:
 | `short_text` | fewer than 10 words in the body |
 | `non_portuguese` | the body is not detected as Portuguese (Lingua) |
 
-Accepted articles go to `articles.preprocessed.jsonl`. Rejected ones go to
+In production the `preprocess` worker saves accepted and rejected records and
+their rejection reasons in PostgreSQL. Accepted records proceed to enrichment
+and embedding; no JSONL export is required.
+
+The optional file-based research workflow runs with:
+
+```bash
+uv run university-news-preprocess --data-root data --workers 8
+```
+
+In that workflow, accepted articles go to `articles.preprocessed.jsonl`. Rejected ones go to
 `articles.rejected.jsonl` with the reason and the original record, so no data
 is silently lost. Per-site counts are written to `preprocess_stats.json`.
 

@@ -42,7 +42,8 @@ to extract articles from the HTML stored in PostgreSQL.
 
 ## Daily discovery and recovering gaps
 
-`university-news-daily` (05:00, `university-news-daily.timer`) walks each
+`university-news-daily` (00:10 in the host's local time,
+`university-news-daily.timer`) walks each
 listing from the newest page and stops after `stop_after_empty_pages` (3)
 consecutive pages without new URLs, up to `max_pages` (200). A normal day
 therefore reads only a few pages per site, while a gap (downtime, or a site
