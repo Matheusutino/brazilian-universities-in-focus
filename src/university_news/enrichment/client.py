@@ -20,9 +20,11 @@ from .rate_limit import PacedPool
 from .schema import SHARED_SECTION, ClippingSchema
 
 DEFAULT_MODEL = "externo.revejo-qwen3.6-35b-a3b"
+OPENWEBUI_NESTED_THINKING_MODELS = {"revejo-qwen3.6-35b-a3b"}
 DEFAULT_NVIDIA_NIM_URL = "https://integrate.api.nvidia.com/v1"
+DEFAULT_ZAI_URL = "https://api.z.ai/api/paas/v4"
 DEFAULT_MAX_INPUT_CHARS = 24_000
-SUPPORTED_PROVIDERS = {"openwebui", "nvidia_nim"}
+SUPPORTED_PROVIDERS = {"openwebui", "nvidia_nim", "zai"}
 # HTTP 429 responses are retried by the client, through the pacer, without
 # consuming a validation attempt or failing the job.
 RATE_LIMIT_RETRIES = 8
@@ -108,15 +110,15 @@ class EnrichmentSettings:
     def __post_init__(self) -> None:
         if self.provider not in SUPPORTED_PROVIDERS:
             raise ValueError(
-                "enrichment.provider must be 'openwebui' or 'nvidia_nim'"
+                "enrichment.provider must be 'openwebui', 'nvidia_nim' or 'zai'"
             )
         self._normalize_url(self.url)
         if not self.api_keys or not all(key.strip() for key in self.api_keys):
-            key_name = (
-                "NVIDIA_API_KEYS or NVIDIA_API_KEY"
-                if self.provider == "nvidia_nim"
-                else "OPENWEBUI_API_KEYS or OPENWEBUI_API_KEY"
-            )
+            key_name = {
+                "nvidia_nim": "NVIDIA_API_KEYS or NVIDIA_API_KEY",
+                "openwebui": "OPENWEBUI_API_KEYS or OPENWEBUI_API_KEY",
+                "zai": "Z_API_KEYS or Z_API_KEY",
+            }[self.provider]
             raise ValueError(f"{key_name} is not set in .env")
         if len(set(self.api_keys)) != len(self.api_keys):
             raise ValueError("API keys must be distinct")
@@ -157,6 +159,19 @@ class EnrichmentSettings:
             )
 
     def _normalize_url(self, value: str) -> str:
+        if self.provider == "zai":
+            parsed = urlsplit(value.strip())
+            if (
+                parsed.scheme not in {"http", "https"}
+                or not parsed.netloc
+                or parsed.query
+                or parsed.fragment
+            ):
+                raise ValueError(
+                    "enrichment.zai.url must be an absolute HTTP(S) URL "
+                    "without query or fragment"
+                )
+            return value.strip().rstrip("/") + "/"
         if self.provider == "nvidia_nim":
             return normalize_nvidia_nim_url(value)
         return normalize_openwebui_url(value)
@@ -179,12 +194,15 @@ class EnrichmentSettings:
         ).strip().lower()
         if provider not in SUPPORTED_PROVIDERS:
             raise ValueError(
-                "enrichment.provider must be 'openwebui' or 'nvidia_nim'"
+                "enrichment.provider must be 'openwebui', 'nvidia_nim' or 'zai'"
             )
         provider_config = configured.get(provider)
         if not isinstance(provider_config, Mapping):
             raise TypeError(f"Missing [enrichment.{provider}] configuration")
-        default_url = "" if provider == "openwebui" else DEFAULT_NVIDIA_NIM_URL
+        default_url = {
+            "openwebui": "", "nvidia_nim": DEFAULT_NVIDIA_NIM_URL,
+            "zai": DEFAULT_ZAI_URL,
+        }[provider]
         default_model = DEFAULT_MODEL if provider == "openwebui" else ""
         default_input_chars = (
             DEFAULT_MAX_INPUT_CHARS if provider == "openwebui" else 120_000
@@ -224,7 +242,11 @@ class EnrichmentSettings:
 
 def api_keys_from_env(provider: str) -> tuple[str, ...]:
     """Read comma-separated *_API_KEYS, falling back to the single-key variable."""
-    prefixes = ("NVIDIA", "NVIDIA_NIM") if provider == "nvidia_nim" else ("OPENWEBUI",)
+    prefixes = {
+        "nvidia_nim": ("NVIDIA", "NVIDIA_NIM"),
+        "openwebui": ("OPENWEBUI",),
+        "zai": ("Z",),
+    }[provider]
     for prefix in prefixes:
         many = [key.strip() for key in os.getenv(f"{prefix}_API_KEYS", "").split(",")]
         if any(many):
@@ -560,7 +582,16 @@ class ClippingEnricher:
     ) -> FragmentResult:
         user_content = json.dumps(input_document, ensure_ascii=False)
         correction_prefix = ""
-        if self.settings.provider == "openwebui" and self.settings.disable_thinking:
+        nested_thinking = (
+            self.settings.provider == "openwebui"
+            and self.settings.model in OPENWEBUI_NESTED_THINKING_MODELS
+            and self.settings.disable_thinking
+        )
+        if (
+            self.settings.provider == "openwebui"
+            and self.settings.disable_thinking
+            and not nested_thinking
+        ):
             user_content = f"/no_think\n{user_content}"
             correction_prefix = "/no_think\n"
         request: dict[str, Any] = {
@@ -585,10 +616,16 @@ class ClippingEnricher:
             request["response_format"] = {"type": "json_object"}
         if self.settings.max_output_tokens is not None:
             request["max_tokens"] = self.settings.max_output_tokens
+        if nested_thinking:
+            request["extra_body"] = {
+                "extra_body": {"chat_template_kwargs": {"enable_thinking": False}}
+            }
         if self.settings.provider == "nvidia_nim" and self.settings.disable_thinking:
             request["extra_body"] = {
                 "chat_template_kwargs": {"enable_thinking": False}
             }
+        if self.settings.provider == "zai" and self.settings.disable_thinking:
+            request["extra_body"] = {"thinking": {"type": "disabled"}}
 
         last_error: TypeError | ValueError | None = None
         call_started = time.perf_counter()

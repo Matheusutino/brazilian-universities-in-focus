@@ -321,6 +321,54 @@ def test_nvidia_nim_request_uses_configured_output_limit(
     }
 
 
+def test_revejo_openwebui_disables_thinking_through_nested_body(
+    clipping_schema, valid_response
+) -> None:
+    fake = FakeClient(single_call_fragment(valid_response))
+    configured = settings(
+        model="revejo-qwen3.6-35b-a3b", disable_thinking=True,
+        max_output_tokens=8192,
+    )
+    ClippingEnricher(configured, clipping_schema, client=fake).enrich(
+        article(), university="usp"
+    )
+    request = fake.completions.requests[0]
+    assert request["extra_body"] == {
+        "extra_body": {"chat_template_kwargs": {"enable_thinking": False}}
+    }
+    assert not request["messages"][1]["content"].startswith("/no_think")
+    assert request["max_tokens"] == 8192
+
+
+def test_zai_settings_and_request_disable_thinking(monkeypatch, clipping_schema, valid_response) -> None:
+    monkeypatch.setenv("Z_API_KEY", "test-key")
+    configured = EnrichmentSettings.from_config(
+        config={"provider": "zai", "zai": {
+            "model": "glm-4.7-flash", "disable_thinking": True,
+            "max_output_tokens": 8192, "calls": 1,
+        }}
+    )
+    assert configured.base_url == "https://api.z.ai/api/paas/v4/"
+    assert configured.api_keys == ("test-key",)
+    fake = FakeClient(single_call_fragment(valid_response))
+    result = ClippingEnricher(configured, clipping_schema, client=fake).enrich(
+        article(), university="usp"
+    )
+    assert result["provider"] == "zai"
+    request = fake.completions.requests[0]
+    assert request["extra_body"] == {"thinking": {"type": "disabled"}}
+    assert request["max_tokens"] == 8192
+    assert request["response_format"] == {"type": "json_object"}
+
+
+def test_zai_rejects_urls_with_query_parameters(monkeypatch) -> None:
+    monkeypatch.setenv("Z_API_KEY", "test-key")
+    with pytest.raises(ValueError, match="enrichment.zai.url"):
+        EnrichmentSettings.from_config(config={"provider": "zai", "zai": {
+            "url": "https://api.z.ai/api/paas/v4?key=bad", "model": "glm-4.7-flash"
+        }})
+
+
 def test_enricher_requests_one_correction_after_invalid_output(
     clipping_schema, valid_response
 ) -> None:

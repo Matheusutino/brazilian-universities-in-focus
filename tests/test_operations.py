@@ -45,6 +45,13 @@ def test_failed_embedding_backend_initialization_never_bypasses_validation(
     assert writes == []
 
 
+def test_worker_limit_is_shared_across_eight_workers() -> None:
+    from university_news.operations.worker import split_job_limits
+
+    assert split_job_limits(100, 8) == [13, 13, 13, 13, 12, 12, 12, 12]
+    assert split_job_limits(None, 8) == [None] * 8
+
+
 def test_embedding_backend_is_not_published_when_metadata_write_fails(tmp_path, monkeypatch):
     import pytest
     from university_news.operations import handlers as module

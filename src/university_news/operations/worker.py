@@ -256,6 +256,14 @@ def run_one_worker(
         store.close()
 
 
+def split_job_limits(max_jobs: int | None, workers: int) -> list[int | None]:
+    """Divide a process-wide attempt limit without exceeding it across workers."""
+    if max_jobs is None:
+        return [None] * workers
+    base, remainder = divmod(max_jobs, workers)
+    return [base + (number < remainder) for number in range(workers)]
+
+
 def run(argv: Sequence[str] | None = None) -> int:
     load_dotenv()
     parser = build_parser()
@@ -277,8 +285,8 @@ def run(argv: Sequence[str] | None = None) -> int:
     if "embed" in args.stages and int(config_section("embedding").get("gpu_layers", -1)) == 0:
         # CUDA builds may initialize a full GPU even when no layers are offloaded.
         os.environ.setdefault("CUDA_VISIBLE_DEVICES", "")
-    if workers > 1 and args.max_jobs is not None:
-        parser.error("--max-jobs currently requires --workers 1")
+    if args.max_jobs is not None:
+        workers = min(workers, args.max_jobs)
     dsn = os.getenv("DATABASE_URL", "").strip()
     if not dsn:
         print("Worker failed: DATABASE_URL is not set in .env")
@@ -335,11 +343,14 @@ def run(argv: Sequence[str] | None = None) -> int:
     error: str | None = None
     try:
         with ThreadPoolExecutor(max_workers=workers) as executor:
+            job_limits = split_job_limits(args.max_jobs, workers)
             futures = [
                 executor.submit(
                     run_one_worker,
                     dsn,
-                    args,
+                    argparse.Namespace(
+                        **(vars(args) | {"max_jobs": job_limits[number - 1]})
+                    ),
                     worker_id=worker_id if workers == 1 else f"{worker_id}:{number}",
                     run_id=run_id,
                     enricher=enricher,
