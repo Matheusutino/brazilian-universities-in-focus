@@ -35,8 +35,15 @@
     <p>{{ stats.annotated | count }} notícias analisadas com IA. Resultados automatizados devem ser conferidos nas fontes.</p>
   </div>
 </section>
-{{ section_head("Publicações recentes", "direto das fontes oficiais") }}
+<div class="section-head">
+  <h2 class="section-title">Publicações recentes</h2>
+  <a class="section-link" href="/explorar/">Ver todas as notícias <span aria-hidden="true">→</span></a>
+</div>
 <div class="card-grid">
   {% for article in latest %}{{ card(article) }}{% endfor %}
+</div>
+<div class="more-row">
+  <a class="button" href="/explorar/">Ver mais notícias <span aria-hidden="true">→</span></a>
+  <span class="chart-note">Direto das fontes oficiais · {{ stats.articles | count }} notícias, com filtros por região, universidade e período.</span>
 </div>
 {% endblock %}

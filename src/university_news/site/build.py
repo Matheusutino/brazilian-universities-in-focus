@@ -12,7 +12,7 @@ from typing import Any
 import pandas as pd
 
 from .search import ArticleIndex
-from .statistics import deduplicate_keywords, site_statistics
+from .statistics import analysis_payload, deduplicate_keywords, site_statistics
 from .criteria import SCALES, criteria_for_page, sdg_list
 from .labels import LABELS
 from .render import STATIC, labels_json, make_environment
@@ -142,7 +142,9 @@ def build_site(
             {
                 "page": "analysis",
                 "profiles": profiles,
-                "analysis_json": json.dumps(stats["analysis"], ensure_ascii=False).replace("<", "\\u003c"),
+                "analysis_json": json.dumps(
+                    analysis_payload(stats), ensure_ascii=False, separators=(",", ":")
+                ).replace("<", "\\u003c"),
             },
         ),
         "universidades/index.html": ("universities.html", {"page": "universities"}),

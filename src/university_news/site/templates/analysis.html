@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "macros.html" import bar_chart, stats_strip, section_head %}
-{% block title %}Análises · Universidades em Foco{% endblock %}
+{% block title %}Análises · Universidades Brasileiras em Foco{% endblock %}
 {% block content %}
 <section class="page-intro">
   <div class="eyebrow">Análise por LLM</div>
@@ -10,7 +10,60 @@
 {% if not stats.annotated %}
 <div class="empty-state">Nenhuma análise publicada ainda.</div>
 {% else %}
-<div class="filter-grid" style="padding:0;margin-bottom:1rem">
+{% set scope = stats.analysis["all"] %}
+{{ stats_strip([
+  (stats.articles | count, "notícias no acervo"),
+  (scope.annotated | count, "notícias analisadas"),
+  (scope.annotated | coverage(scope.articles), "do acervo analisado"),
+  (stats.universities | length, "universidades"),
+]) }}
+
+{{ section_head("Panorama do acervo", "o que foi coletado e quanto já foi analisado") }}
+<div class="panel-grid">
+  <section class="panel">
+    <h3 class="chart-title">Notícias por ano e região</h3>
+    <div class="panel-tools">
+      <p class="chart-note">Data de publicação informada pelo portal.</p>
+      <div class="segmented" role="group" aria-label="Série" id="timeline-metric">
+        <button type="button" data-value="articles" aria-pressed="true">Acervo</button>
+        <button type="button" data-value="annotated" aria-pressed="false">Analisadas</button>
+      </div>
+    </div>
+    <div id="timeline" class="figure" aria-live="polite"></div>
+    <div class="legend" id="timeline-legend"></div>
+  </section>
+  <section class="panel">
+    <h3 class="chart-title">Cobertura da análise por universidade</h3>
+    <p class="chart-note">Barra clara: acervo coletado · barra escura: notícias analisadas. Clique para ver o detalhe.</p>
+    <div id="coverage" class="coverage"></div>
+  </section>
+</div>
+<p class="callout">A análise ainda cobre partes desiguais de cada acervo. Por isso, as comparações abaixo usam <strong>proporções dentro de cada grupo</strong>, e o total “Geral” é dominado pelas universidades com mais notícias analisadas.</p>
+
+{{ section_head("Comparar regiões e universidades", "proporção das notícias analisadas de cada grupo") }}
+<div class="compare-controls">
+  <label>Dimensão
+    <select id="compare-dimension">
+      {% for chart in scope.charts %}<option value="{{ chart.key }}">{{ chart.title }}</option>{% endfor %}
+      <option value="scores">Acessibilidade e profundidade (0 a 4)</option>
+    </select>
+  </label>
+  <div class="segmented" role="group" aria-label="Agrupar por" id="compare-group">
+    <button type="button" data-value="region" aria-pressed="true">Regiões</button>
+    <button type="button" data-value="university" aria-pressed="false">Universidades</button>
+  </div>
+  <div class="segmented" role="group" aria-label="Cor" id="compare-color">
+    <button type="button" data-value="share" aria-pressed="true">Proporção</button>
+    <button type="button" data-value="diff" aria-pressed="false">Diferença do geral</button>
+  </div>
+  <label class="check"><input type="checkbox" id="compare-small" checked> Ocultar grupos com menos de 30 análises</label>
+</div>
+<p class="chart-note" id="compare-note"></p>
+<div id="compare" class="compare" aria-live="polite"></div>
+<noscript><p class="chart-note">Ative o JavaScript para comparar grupos.</p></noscript>
+
+{{ section_head("Detalhe de um recorte", "o recorte comparado ao total geral") }}
+<div class="filter-grid detail-filters">
   <label>Região
     <select id="scope-region"><option value="">Todas as regiões</option>{% for region in stats.regions %}<option>{{ region }}</option>{% endfor %}</select>
   </label>
@@ -21,7 +74,6 @@
   </label>
   <label class="check"><input type="checkbox" id="show-tables"> Mostrar tabelas</label>
 </div>
-{% set scope = stats.analysis["all"] %}
 <div id="scope-stats">
 {{ stats_strip([
   (scope.annotated | count, "notícias analisadas"),
@@ -30,11 +82,22 @@
   (scope.models | length, "modelos usados"),
 ]) }}
 </div>
+<p class="chart-note marker-legend" id="marker-legend" hidden><span class="marker-sample"></span> traço vertical: proporção no total geral, para comparação</p>
 <div class="chart-grid" id="charts">
-  {% for chart in scope.charts %}{{ bar_chart(chart, wide=chart.key == "sdgs") }}{% endfor %}
+  {% for chart in scope.charts %}{{ bar_chart(chart, wide=chart.key in ("sdgs", "macrotemas")) }}{% endfor %}
 </div>
-{{ section_head("Palavras-chave mais frequentes", "top 30") }}
-<div class="chips" id="keywords">{% for row in scope.keywords %}<span class="chip">{{ row.label }} <strong>{{ row.count }}</strong></span>{% endfor %}</div>
+<div class="keyword-grid">
+  <section>
+    <h3 class="chart-title">Palavras-chave mais frequentes</h3>
+    <div class="chips" id="keywords">{% for row in scope.keywords %}<span class="chip">{{ row.label }} <strong>{{ row.count }}</strong></span>{% endfor %}</div>
+  </section>
+  <section>
+    <h3 class="chart-title">Palavras-chave distintivas</h3>
+    <p class="chart-note">Mais frequentes no recorte do que no restante do acervo analisado (× quantas vezes).</p>
+    <div class="chips" id="distinctive"><span class="chart-note">Escolha uma região ou universidade.</span></div>
+  </section>
+</div>
+
 {{ section_head("Proveniência dos dados", "modelos e configurações") }}
 <div class="table-wrap">
   <table class="data-table">
@@ -47,6 +110,7 @@
   </table>
 </div>
 <p class="chart-note" style="margin-top:.6rem">Os campos são gerados automaticamente e podem conter erros. Os prompts e o contrato completos de cada perfil acompanham os dados publicados.</p>
+<div class="viz-tip" id="viz-tip" role="tooltip" hidden></div>
 <script type="application/json" id="analysis-data">{{ analysis_json | safe }}</script>
 {% endif %}
 {% endblock %}

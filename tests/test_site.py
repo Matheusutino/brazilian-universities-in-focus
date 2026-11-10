@@ -11,7 +11,7 @@ from university_news.operations.identity import stable_article_id
 from university_news.operations.store import PostgresStore
 from university_news.site.search_schema import initialize_search
 from university_news.site.search import ArticleIndex, ArticleQuery, CachedEncoder, search_text
-from university_news.site.statistics import deduplicate_keywords, site_statistics
+from university_news.site.statistics import analysis_payload, deduplicate_keywords, site_statistics
 
 
 def article_id(url):
@@ -195,6 +195,37 @@ def test_hybrid_search_fuses_semantic_hits_and_applies_analysis_filters(site) ->
     assert set(page.timings) == {"lexical", "embedding", "ann"}
 
 
+def test_search_methods_rank_by_bm25_semantic_or_fusion(site) -> None:
+    output, _result, index, store = site
+    semantic_hits = [article_id("https://usp.br/b"), article_id("https://usp.br/a")]
+    index.semantic = lambda vector, limit, filters: semantic_hits
+    index.encoder = CachedEncoder(type("Encoder", (), {"encode_query": staticmethod(lambda query: [0.0])})())
+    query = ArticleQuery(text="vacina dengue")
+
+    lexical = index.search(query, offset=0, limit=10, method="lexical")
+    semantic = index.search(query, offset=0, limit=10, method="semantic")
+    hybrid = index.search(query, offset=0, limit=10, method="hybrid")
+
+    assert lexical.mode == "lexical" and "embedding" not in lexical.timings
+    assert all(set(item["ranks"]) == {"bm25"} for item in lexical.results)
+    assert semantic.mode == "semantic" and "lexical" not in semantic.timings
+    assert [item["id"] for item in semantic.results] == semantic_hits
+    assert hybrid.mode == "hybrid"
+    assert hybrid.results[0]["ranks"] == {"bm25": 1, "semantic": 2}
+    with pytest.raises(ValueError):
+        index.search(query, offset=0, limit=10, method="other")
+
+
+def test_semantic_request_without_model_answers_with_bm25(site) -> None:
+    output, _result, index, store = site
+    index.semantic = None
+
+    page = index.search(ArticleQuery(text="dengue"), offset=0, limit=10, method="semantic")
+
+    assert page.mode == "lexical" and page.results
+    assert "semantic unavailable; showing BM25" in page.notes
+
+
 def test_semantic_failure_falls_back_to_lexical(site) -> None:
     output, _result, index, store = site
 
@@ -242,6 +273,10 @@ def test_api_serves_pages_listing_search_and_article(site) -> None:
     assert listing["total"] == 2 and listing["mode"] == "latest"
     search = client.get("/api/articles", params={"q": "abrolhos", "mode": "lexical"}).json()
     assert search["results"][0]["journal"] == "FURG"
+    assert search["requested_mode"] == "lexical"
+    semantic = client.get("/api/articles", params={"q": "abrolhos", "mode": "semantic"}).json()
+    assert semantic["requested_mode"] == "semantic" and semantic["mode"] == "lexical"
+    assert client.get("/api/articles", params={"q": "x", "mode": "other"}).status_code == 422
     identifier = article_id("https://usp.br/a")
     page = client.get(f"/noticia/{identifier}")
     assert page.status_code == 200 and "Resultado de pesquisa" in page.text and "test/model" in page.text
@@ -544,3 +579,39 @@ def test_real_qwen_lancedb_and_postgres_retrieve_reference_news(site, tmp_path, 
     index.semantic_health.record(**report["probe"])
     page = index.search(ArticleQuery(text=query), offset=0, limit=10)
     assert page.mode == "hybrid" and page.retrieval["semantic_candidates"] == 3
+
+
+def test_statistics_compare_scopes_and_find_distinctive_keywords() -> None:
+    urls = [f"https://usp.br/{index}" for index in range(6)] + [f"https://furg.br/{index}" for index in range(6)]
+    articles = pd.DataFrame(
+        [
+            {"id": str(index), "url": url, "title": "t", "subtitle": None, "author": None,
+             "date": "2024-03-01" if index % 2 else "2025-03-01",
+             "journal": "USP" if "usp" in url else "FURG", "region": None}
+            for index, url in enumerate(urls)
+        ]
+    )
+    annotations = {}
+    for url in urls:
+        university = "USP" if "usp" in url else "FURG"
+        row = annotation(url, "evento" if university == "USP" else "institucional", [])
+        row |= {
+            "university": university,
+            "topics.keywords": ["vacina", "pesquisa"] if university == "USP" else ["mar", "pesquisa"],
+            "communication.accessibility_0_4": 4 if university == "USP" else 2,
+        }
+        annotations[url] = row
+
+    stats = site_statistics(articles, annotations)
+    usp = stats["analysis"]["university:USP"]
+    assert usp["years"] == [[2024, 3, 3], [2025, 3, 3]]
+    assert usp["scores"]["accessibility"] == 4
+    assert stats["analysis"]["all"]["scores"]["accessibility"] == 3
+    assert [row["label"] for row in usp["distinctive"]] == ["vacina"]
+    category = next(chart for chart in usp["charts"] if chart["key"] == "news_category")
+    assert category["rows"][0]["article_share"] == 1.0
+
+    payload = analysis_payload(stats)
+    keys = [chart["key"] for chart in payload["charts"]]
+    assert payload["scopes"]["university:FURG"]["counts"][keys.index("news_category")] == {"institucional": 6}
+    assert payload["scopes"]["region:Sul"]["n"] == 6

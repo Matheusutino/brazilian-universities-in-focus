@@ -111,7 +111,7 @@ def create_app(
                 monitor.join(timeout=5)
             index.close()
 
-    app = FastAPI(title="Universidades em Foco", docs_url="/api/docs", openapi_url="/api/openapi.json", lifespan=lifespan)
+    app = FastAPI(title="Universidades Brasileiras em Foco", docs_url="/api/docs", openapi_url="/api/openapi.json", lifespan=lifespan)
     app.state.index = index
 
     def page_context() -> dict[str, Any]:
@@ -164,7 +164,7 @@ def create_app(
         field: str | None = None,
         content_type: str | None = Query(None, alias="type"),
         analyzed: bool = False,
-        mode: str = Query("hybrid", pattern="^(hybrid|lexical)$"),
+        mode: str = Query("hybrid", pattern="^(hybrid|lexical|semantic)$"),
         page: int = Query(1, ge=1, le=10_000),
         page_size: int = Query(PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
     ) -> JSONResponse:
@@ -181,7 +181,7 @@ def create_app(
         )
         offset = (page - 1) * page_size
         result = (
-            index.search(query, offset=offset, limit=page_size, semantic_enabled=mode == "hybrid")
+            index.search(query, offset=offset, limit=page_size, method=mode)
             if query.text
             else index.latest(query, offset=offset, limit=page_size)
         )
@@ -193,6 +193,7 @@ def create_app(
                 "page_size": page_size,
                 "pages": math.ceil(result.total / page_size),
                 "mode": result.mode,
+                "requested_mode": mode if query.text else "latest",
                 "elapsed_ms": result.elapsed_ms,
                 "notes": result.notes,
                 "timings": result.timings,

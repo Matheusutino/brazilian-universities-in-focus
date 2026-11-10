@@ -76,6 +76,12 @@ CNPq field, content type, analyzed-only, mode, page, and page size.
   exact count and deterministic pagination.
 - Query embeddings are cached. The model runs on CPU by default under a lock.
   When semantic retrieval fails or is still loading, results fall back to BM25.
+- `mode` selects the ranking: `hybrid` (default, RRF of BM25 and semantic),
+  `lexical` (BM25 only) or `semantic` (embeddings only). A semantic request
+  answers with BM25 when embeddings are unavailable; the response reports
+  both `requested_mode` and the `mode` actually used. Each result carries
+  `ranks` with its position in the BM25 and semantic rankings before fusion,
+  which the Explore page shows in hybrid mode.
 - `--lexical-only` disables embeddings, not PostgreSQL or the BM25 index.
 - `GET /api/articles/{id}` returns an article and its selected annotation.
 - `GET /healthz` checks PostgreSQL and index availability, returns 503 on
@@ -91,12 +97,29 @@ Keep LanceDB and model files available to the API process. Static-only hosting
 is insufficient for search. Address, port, pool size, timeouts, and query model
 settings live under `[site]` in `config/settings.toml`.
 
+For a temporary public demonstration, a Cloudflare Quick Tunnel can forward
+HTTPS traffic to the local site, for example `cloudflared tunnel --url
+http://127.0.0.1:8501`. Its generated URL changes when the tunnel is recreated
+and it has no availability guarantee. Anyone with the URL can access the site;
+do not expose secrets or administrative services. A stable hostname requires
+a separately configured named tunnel and domain.
+
 ## Pages and static builds
 
 `/`, `/explorar/`, `/analises/`, `/universidades/`, `/criterios/`, and
 `/sobre/` are built as HTML. Article detail pages at `/noticia/{id}` read
 PostgreSQL on demand. Templates live in `site/templates/`; CSS and plain
 JavaScript live in `site/static/`.
+
+The analysis page has three parts: an overview (articles per year by region
+and analysis coverage per university), a comparison of regions or universities
+for one dimension (heatmap of shares or difference from the overall total,
+100% stacked bars for ordered scales, dot plot for the 0–4 scores; groups with
+fewer than 30 analyses can be hidden), and the detail of one scope with the
+overall share as a reference marker and keywords over-represented in that
+scope. Comparisons use shares within each group because analysis coverage is
+uneven across universities. The page embeds a compact JSON payload
+(`analysis_payload`) and draws everything with plain SVG/CSS.
 
 Charts use only the selected annotation per accepted article; profile counts
 reflect that same selection. Keyword variants are consolidated for aggregate

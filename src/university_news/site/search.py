@@ -21,6 +21,7 @@ from ..sources.catalog import SITE_REGIONS, region_for_site
 from ..search.semantic import SemanticHealth
 
 CANDIDATES = 60
+SEARCH_METHODS = ("hybrid", "lexical", "semantic")
 MAX_SEMANTIC_CANDIDATES = 1920
 TOKEN = re.compile(r"\w+", re.UNICODE)
 CARD_COLUMNS = "a.id, a.url, a.title, a.subtitle, a.author, a.date, a.site, a.annotation"
@@ -257,11 +258,21 @@ class ArticleIndex:
         return {str(row["id"]): row for row in rows}
 
     def search(
-        self, query: ArticleQuery, *, offset: int, limit: int, semantic_enabled: bool = True
+        self, query: ArticleQuery, *, offset: int, limit: int, method: str = "hybrid"
     ) -> SearchPage:
+        """Rank by BM25 (``lexical``), embeddings (``semantic``) or both (``hybrid``, RRF).
+
+        A semantic request falls back to BM25 when embeddings are unavailable,
+        so a search never fails only because the model is still loading.
+        """
+        if method not in SEARCH_METHODS:
+            raise ValueError(f"Unknown search method: {method}")
         started = time.perf_counter()
-        lexical = self.lexical(query)
-        timings = {"lexical": round((time.perf_counter() - started) * 1000, 1)}
+        timings: dict[str, float] = {}
+        lexical: list[str] = []
+        if method != "semantic":
+            lexical = self.lexical(query)
+            timings["lexical"] = round((time.perf_counter() - started) * 1000, 1)
         semantic: list[str] = []
         notes: list[str] = []
         encoder, semantic_search = self.encoder, self.semantic
@@ -271,7 +282,7 @@ class ArticleIndex:
             coverage = semantic_status["coverage_estimate"]
             if coverage < 1:
                 notes.append(f"semantic index coverage is approximately {coverage:.1%}")
-        if not semantic_enabled:
+        if method == "lexical":
             notes.append("lexical only (requested)")
         elif semantic_search is not None and encoder is not None and verified:
             try:
@@ -303,14 +314,40 @@ class ArticleIndex:
                 notes.append(f"semantic search unavailable: {type(exc).__name__}")
         else:
             notes.append("semantic search not loaded")
-        scores = rrf_fuse(semantic, lexical, k=RRF_K)
-        ranked = sorted(scores, key=lambda identifier: (-scores[identifier], identifier))
+        if method == "semantic" and not semantic:
+            # Keep the page useful: say so, and answer with word matches.
+            notes.append("semantic unavailable; showing BM25")
+            stage = time.perf_counter()
+            lexical = self.lexical(query)
+            timings["lexical"] = round((time.perf_counter() - stage) * 1000, 1)
+        if method == "semantic" and semantic:
+            ranked = list(semantic)
+            mode = "semantic"
+        elif method == "hybrid" and semantic:
+            scores = rrf_fuse(semantic, lexical, k=RRF_K)
+            ranked = sorted(scores, key=lambda identifier: (-scores[identifier], identifier))
+            mode = "hybrid"
+        else:
+            ranked = list(lexical)
+            mode = "lexical"
         rows = self._matching_rows(ranked, query)
         ranked = [identifier for identifier in ranked if identifier in rows]
+        positions = {
+            "bm25": {identifier: rank for rank, identifier in enumerate(lexical, start=1)},
+            "semantic": {identifier: rank for rank, identifier in enumerate(semantic, start=1)},
+        }
+
+        def ranked_card(identifier: str) -> dict[str, Any]:
+            item = card(rows[identifier])
+            item["ranks"] = {
+                name: ranks[identifier] for name, ranks in positions.items() if identifier in ranks
+            }
+            return item
+
         return SearchPage(
             total=len(ranked),
-            results=[card(rows[identifier]) for identifier in ranked[offset:offset + limit]],
-            mode="hybrid" if semantic else "lexical",
+            results=[ranked_card(identifier) for identifier in ranked[offset:offset + limit]],
+            mode=mode,
             elapsed_ms=round((time.perf_counter() - started) * 1000, 1),
             notes=notes, timings=timings, total_is_exact=False,
             retrieval={"lexical_candidates": len(lexical), "semantic_candidates": len(semantic)},

@@ -1,16 +1,25 @@
 {% extends "base.html" %}
-{% block title %}Explorar · Universidades em Foco{% endblock %}
+{% block title %}Explorar · Universidades Brasileiras em Foco{% endblock %}
 {% block content %}
 <section class="page-intro">
   <div class="eyebrow">Explorar o acervo</div>
   <h1 class="page-title">O Brasil que pesquisa, em notícias.</h1>
-  <p>Busque por tema, pessoa ou instituição. A busca entende o significado da consulta e também as palavras exatas.</p>
+  <p>Busque por tema, pessoa ou instituição. Escolha como ordenar: pelas palavras exatas (BM25), pelo significado da consulta (embeddings) ou pela combinação das duas (RRF).</p>
 </section>
 <form id="explore-form" role="search">
   <div class="search-bar">
     <input type="search" name="q" placeholder="Ex.: mudanças climáticas, saúde pública, inteligência artificial…" aria-label="Buscar no acervo">
     <button class="button primary" type="submit">Buscar</button>
   </div>
+  <fieldset class="search-modes">
+    <legend>Método de busca</legend>
+    <div class="segmented">
+      <label><input type="radio" name="mode" value="hybrid" checked><span>Híbrida (RRF)</span></label>
+      <label><input type="radio" name="mode" value="lexical"><span>Palavras (BM25)</span></label>
+      <label><input type="radio" name="mode" value="semantic"><span>Semântica</span></label>
+    </div>
+    <p class="mode-hint" id="mode-hint" aria-live="polite"></p>
+  </fieldset>
   <details class="filters">
     <summary>Filtros</summary>
     <div class="filter-grid">

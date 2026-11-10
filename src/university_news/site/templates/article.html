@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "macros.html" import section_head, tag %}
-{% block title %}{{ article.title | truncate(80) }} · Universidades em Foco{% endblock %}
+{% block title %}{{ article.title | truncate(80) }} · Universidades Brasileiras em Foco{% endblock %}
 {% block description %}{{ (a["summary.one_sentence"] if a else article.subtitle) or article.title }}{% endblock %}
 {% macro fact(name, value) -%}
 <div class="fact"><div class="fact-label">{{ name }}</div><div class="fact-value">{{ value or "—" }}</div></div>

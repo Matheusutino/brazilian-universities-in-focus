@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}Universidades em Foco{% endblock %}</title>
+  <title>{% block title %}Universidades Brasileiras em Foco{% endblock %}</title>
   <meta name="description" content="{% block description %}Notícias de universidades públicas brasileiras, organizadas e analisadas para pesquisa sobre comunicação universitária.{% endblock %}">
   <link rel="icon" href="/static/img/icon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -16,7 +16,7 @@
   <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
   <header class="site-header">
     <div class="container">
-      <a class="brand" href="/"><img src="/static/img/icon.svg" alt="" width="30" height="30"><span>Universidades em Foco</span></a>
+      <a class="brand" href="/" aria-label="Universidades Brasileiras em Foco, início"><img src="/static/img/mark.svg" alt="" width="34" height="34"><span class="brand-text"><span class="brand-top">Universidades Brasileiras</span><span class="brand-bottom">em <strong>Foco</strong></span></span></a>
       <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav">Menu</button>
       <nav class="site-nav" id="site-nav" aria-label="Principal">
         {% for href, name, key in [("/", "Início", "home"), ("/explorar/", "Explorar", "explore"), ("/analises/", "Análises", "analysis"), ("/universidades/", "Universidades", "universities"), ("/criterios/", "Critérios", "criteria"), ("/sobre/", "Sobre", "about")] %}
@@ -30,7 +30,7 @@
   </main>
   <footer class="site-footer">
     <div class="container">
-      <span>Universidades em Foco · {{ stats.articles | count }} notícias de {{ stats.universities | length }} universidades brasileiras</span>
+      <span>Universidades Brasileiras em Foco · {{ stats.articles | count }} notícias de {{ stats.universities | length }} universidades</span>
       <span>Conteúdo pertencente aos respectivos portais de origem.</span>
     </div>
   </footer>

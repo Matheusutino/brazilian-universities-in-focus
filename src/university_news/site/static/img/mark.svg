@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" role="img" aria-label="Universidades Brasileiras em Foco">
+  <path d="M3.5 28.6V12A8.5 8.5 0 0 1 12 3.5H28.6M71.4 3.5H88A8.5 8.5 0 0 1 96.5 12V28.6M3.5 71.4V88A8.5 8.5 0 0 0 12 96.5H28.6M71.4 96.5H88A8.5 8.5 0 0 0 96.5 88V71.4" fill="none" stroke="#13305C" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M29.1 33.45H56.6M29.1 66.5H47.7" stroke="#13305C" stroke-width="8" stroke-linecap="round"/>
+  <path d="M29.1 50H70.9" stroke="#0B7B57" stroke-width="8" stroke-linecap="round"/>
+  <circle cx="75.1" cy="66.4" r="4.8" fill="#0B7B57"/>
+</svg>
